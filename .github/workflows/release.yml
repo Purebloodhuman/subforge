@@ -16,10 +16,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Python 3.13
+      - name: Setup Python 3.12
         uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
+          python-version: "3.12"
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -29,13 +29,10 @@ jobs:
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Install Tauri CLI v2
-        shell: pwsh
-        run: cargo install tauri-cli --version "^2" --locked
-
       - name: Install FFmpeg GPL v3 Windows binaries
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Force -Path "src-tauri/resources/bin" | Out-Null
           $zip = "$env:TEMP\ffmpeg.zip"
           Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $zip
@@ -48,17 +45,22 @@ jobs:
       - name: Install Python backend dependencies & run pytest
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt pyinstaller
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Push-Location backend
           pytest -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
 
       - name: Build Python sidecar (subforge-engine.exe)
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           Push-Location backend
           pyinstaller --noconfirm --onedir --name subforge-engine --collect-all rapidocr_onnxruntime --collect-all onnxruntime run_server.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Pop-Location
           New-Item -ItemType Directory -Force -Path "src-tauri/resources/backend" | Out-Null
           New-Item -ItemType Directory -Force -Path "src-tauri/resources/assets/fonts" | Out-Null
@@ -68,6 +70,7 @@ jobs:
       - name: Install, test, and build frontend
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           Push-Location frontend
           npm ci
           npm run typecheck
@@ -78,13 +81,14 @@ jobs:
       - name: Build Tauri v2 Windows NSIS installer
         shell: pwsh
         run: |
-          Push-Location src-tauri
-          cargo tauri build --bundles nsis
-          Pop-Location
+          $ErrorActionPreference = "Stop"
+          npx --yes @tauri-apps/cli@2 build --bundles nsis
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Generate SHA-256 checksums
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           $nsisDir = "src-tauri/target/release/bundle/nsis"
           Get-ChildItem "$nsisDir/*.exe" | ForEach-Object {
             $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
